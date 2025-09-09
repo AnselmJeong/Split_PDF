@@ -88,10 +88,51 @@ class ChapterAnalyzer:
     def _find_chapter_start_page(self, title: str, chapter_num: str, page_texts: Dict[int, str]) -> int:
         """Find the actual page where a chapter starts by searching for the chapter title."""
 
-        # Skip pages that likely contain TOC (pages 1-15 typically)
-        search_pages = {k: v for k, v in page_texts.items() if k > 15}
+        # Skip pages that likely contain TOC (pages 1-20 typically, more conservative)
+        search_pages = {k: v for k, v in page_texts.items() if k > 20}
 
-        # Primary method: Look for exact title match in the page text (including multiline titles)
+        # For later chapters (8+), be more selective about search range
+        try:
+            chapter_number = int(chapter_num)
+            if chapter_number >= 8:
+                # For later chapters, search from a reasonable starting point
+                min_page = max(21, 100 + (chapter_number - 8) * 15)
+                search_pages = {k: v for k, v in page_texts.items() if k >= min_page}
+        except ValueError:
+            pass
+
+        # Primary method: Check if page starts with the chapter number (highest priority for exact matches)
+        for page_num, text in search_pages.items():
+            if not text.strip():
+                continue
+
+            text_lines = text.split("\n")
+            if len(text_lines) > 0:
+                first_line = text_lines[0].strip().lower()
+                chapter_lower = chapter_num.lower()
+
+                # Check various formats: "1", "1.", "I", "I.", "Chapter 1", etc.
+                if (
+                    first_line == chapter_lower
+                    or first_line == f"{chapter_lower}."
+                    or first_line == f"chapter {chapter_lower}"
+                    or first_line.startswith(f"{chapter_lower} ")
+                    or first_line.endswith(f" {chapter_lower}")
+                ):
+                    return page_num
+
+        # Enhanced method: Look for chapter number in first few lines (more flexible)
+        for page_num, text in search_pages.items():
+            if not text.strip():
+                continue
+
+            text_lines = text.split("\n")[:3]  # Check first 3 lines
+            for line in text_lines:
+                line_clean = line.strip()
+                if line_clean == chapter_num:
+                    return page_num
+
+        # Secondary method: Look for exact title match in the page text (including multiline titles)
         title_words = title.split()
         if len(title_words) >= 2:
             # Create multiple search patterns for better matching
@@ -120,32 +161,27 @@ class ChapterAnalyzer:
 
                     # Skip if this looks like a TOC page (has multiple chapter references)
                     chapter_count = len(re.findall(r"\b(?:Chapter|chapter|\d+\.|\d+\s+[A-Z])", text))
-                    if chapter_count > 5:  # TOC pages have many chapter entries
+
+                    # More aggressive TOC detection
+                    toc_indicators = len(
+                        re.findall(
+                            r"\b(contents|table\s+of\s+contents|part\s+[ivx]+|epilogue|bibliography|glossary|index)\b",
+                            text,
+                            re.IGNORECASE,
+                        )
+                    )
+                    consecutive_numbers = len(re.findall(r"\b\d+\s+[A-Z][^.]*\n\s*\d+\s+[A-Z]", text))
+
+                    if (
+                        chapter_count > 5  # Many chapter references
+                        or toc_indicators > 0  # Contains TOC keywords
+                        or consecutive_numbers > 2
+                    ):  # Has sequential numbered entries
                         continue
 
                     # Check both regular text and normalized text (without line breaks)
                     if pattern.search(text) or self._find_multiline_title_match(pattern, text):
                         return page_num
-
-        # Secondary method: Check if page starts with the chapter number (including roman numerals)
-        for page_num, text in search_pages.items():
-            if not text.strip():
-                continue
-
-            text_lines = text.split("\n")
-            if len(text_lines) > 0:
-                first_line = text_lines[0].strip().lower()
-                chapter_lower = chapter_num.lower()
-
-                # Check various formats: "1", "1.", "I", "I.", "Chapter 1", etc.
-                if (
-                    first_line == chapter_lower
-                    or first_line == f"{chapter_lower}."
-                    or first_line == f"chapter {chapter_lower}"
-                    or first_line.startswith(f"{chapter_lower} ")
-                    or first_line.endswith(f" {chapter_lower}")
-                ):
-                    return page_num
 
         # Fallback: estimate based on chapter number and document structure
         try:
