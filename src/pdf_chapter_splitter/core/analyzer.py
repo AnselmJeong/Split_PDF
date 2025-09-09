@@ -91,7 +91,7 @@ class ChapterAnalyzer:
         # Skip pages that likely contain TOC (pages 1-15 typically)
         search_pages = {k: v for k, v in page_texts.items() if k > 15}
 
-        # Primary method: Look for exact title match in the page text
+        # Primary method: Look for exact title match in the page text (including multiline titles)
         title_words = title.split()
         if len(title_words) >= 2:
             # Create multiple search patterns for better matching
@@ -123,7 +123,8 @@ class ChapterAnalyzer:
                     if chapter_count > 5:  # TOC pages have many chapter entries
                         continue
 
-                    if pattern.search(text):
+                    # Check both regular text and normalized text (without line breaks)
+                    if pattern.search(text) or self._find_multiline_title_match(pattern, text):
                         return page_num
 
         # Secondary method: Check if page starts with the chapter number (including roman numerals)
@@ -161,6 +162,34 @@ class ChapterAnalyzer:
         except ValueError:
             # If chapter_num is not a number, return a reasonable default
             return min(25, max(page_texts.keys()) if page_texts else 25)
+
+    def _find_multiline_title_match(self, pattern: re.Pattern, page_text: str) -> bool:
+        """
+        Find title matches that span multiple lines.
+        This handles cases where chapter titles are broken across multiple lines.
+        """
+        # Method 1: Remove all line breaks and search in the continuous text
+        normalized_text = re.sub(r"\s*\n\s*", " ", page_text)
+        if pattern.search(normalized_text):
+            return True
+
+        # Method 2: Look for title parts in consecutive lines near the top of the page
+        lines = page_text.split("\n")[:10]  # Check first 10 lines
+
+        # Join consecutive non-empty lines and search
+        for i in range(len(lines) - 1):
+            for j in range(i + 1, min(i + 4, len(lines))):  # Check up to 3 lines ahead
+                combined_lines = " ".join(line.strip() for line in lines[i : j + 1] if line.strip())
+                if combined_lines and pattern.search(combined_lines):
+                    return True
+
+        # Method 3: Look for title components scattered in nearby lines
+        # Extract all words from the first few lines
+        first_lines_text = " ".join(lines[:8])
+        if pattern.search(first_lines_text):
+            return True
+
+        return False
 
     def _apply_page_offset(self, toc_page: int, title: str, chapter_num: str, page_texts: Dict[int, str]) -> int:
         """
@@ -200,11 +229,24 @@ class ChapterAnalyzer:
         if not page_text.strip():
             return False
 
-        # Check for title match (first few words)
+        # Check for title match (first few words) - including multiline support
         title_words = title.split()[:3]
         if len(title_words) >= 2:
             title_start = " ".join(title_words)
+
+            # Direct search in page text
             if title_start.lower() in page_text.lower():
+                return True
+
+            # Multiline search - normalize line breaks
+            normalized_text = re.sub(r"\s*\n\s*", " ", page_text)
+            if title_start.lower() in normalized_text.lower():
+                return True
+
+            # Search in combined first few lines
+            lines = page_text.split("\n")[:8]
+            combined_first_lines = " ".join(line.strip() for line in lines if line.strip())
+            if title_start.lower() in combined_first_lines.lower():
                 return True
 
         # Check for chapter number at the start of the page

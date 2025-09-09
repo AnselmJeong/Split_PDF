@@ -1,5 +1,5 @@
 [project]
-name = "pdf-chapter-splitter"
+name = "pdf-split"
 version = "0.1.0"
 description = "A tool for splitting PDF files by chapters using pattern recognition"
 readme = "README.md"
@@ -12,7 +12,7 @@ dependencies = [
 ]
 
 [project.scripts]
-pdf-chapter-splitter = "pdf_chapter_splitter.cli.main:main"
+pdf-split = "pdf_chapter_splitter.cli.main:main"
 
 [build-system]
 requires = ["hatchling"]

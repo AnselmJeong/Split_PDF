@@ -134,7 +134,7 @@ wheels = [
 ]
 
 [[package]]
-name = "pdf-chapter-splitter"
+name = "pdf-split"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
