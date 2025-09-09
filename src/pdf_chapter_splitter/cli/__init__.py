@@ -1,0 +1,1 @@
+# CLI interface for PDF chapter splitter
